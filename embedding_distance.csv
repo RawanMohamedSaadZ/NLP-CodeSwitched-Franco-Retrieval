@@ -1,0 +1,4 @@
+,Before Fine-tuning,After Fine-tuning
+Arabic vs Franco,0.23520699,0.5164906
+Arabic vs Code-switched,0.08954382,0.18127684
+Franco vs Code-switched,0.22890383,0.5329791

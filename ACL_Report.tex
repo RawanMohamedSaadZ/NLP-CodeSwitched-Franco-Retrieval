@@ -1,0 +1,70 @@
+\documentclass[11pt]{article}
+% Install acl.sty from https://github.com/acl-org/acl-style-files for official ACL formatting.
+\IfFileExists{acl.sty}{\usepackage[final]{acl}}{\usepackage[a4paper,margin=2.5cm]{geometry}\setlength{\columnsep}{0.6cm}\usepackage{natbib}\usepackage{caption}\captionsetup{font=small}\twocolumn\sloppy}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\title{Retrieval for Code-Switched and Franco Queries:\\ A Contrastive Fine-Tuning Pilot}
+\author{Rawan Zaghloul\\ German International University\\ Natural Language Processing -- Milestone 1}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+This study investigates whether Arabic information retrieval is sensitive to query writing style. Sixty ARCD questions were extended into 180 query instances in Arabic script, Franco (romanized Arabic), and Arabic--English code-switching. Seven retrieval and reranking baselines were evaluated against 234 passages. Multilingual E5 achieved 75.00\% Recall@1 for Arabic but only 15.00\% for Franco. A pilot contrastive fine-tuning run increased Franco Recall@1 to 28.33\%, while Arabic and code-switched performance declined. The results suggest that synthetic augmentation can improve Franco retrieval, but balancing robustness across query forms remains challenging.
+\end{abstract}
+\section{Introduction and Research Question}
+Users may express the same information need in Arabic script, Latin-script Franco or a mixture of Arabic and English. A retriever should ideally return the same relevant passage for these variants. This project asks how retrieval performance changes across these writing forms and whether contrastive fine-tuning with synthetic queries reduces the Franco performance gap.
+\section{Related Work}
+\citet{mozannar} introduced ARCD for Arabic reading comprehension and retrieval-based question answering. \citet{wang} describe multilingual E5 embeddings trained with contrastive objectives. \citet{chen} present BGE-M3, supporting multilingual retrieval. \citet{zhang} introduce Qwen3 embedding and reranking models based on foundation models. Most directly, \citet{zeng} investigate the limitations of retrievers on mixed-language queries. The present pilot focuses on Arabic--English mixtures and romanized Arabic.
+\section{Dataset and Experimental Setup}
+ARCD was obtained from Hugging Face (\texttt{hsseinmz/arcd}, listed MIT licence). The provided splits contain 693 training and 702 validation records. After removing null and duplicate question--context pairs, 60 records with distinct contexts were sampled from validation using seed 42. Each was paired with a Franco and code-switched draft, preserving its ID and gold context. This produced 180 evaluation queries over 234 distinct validation passages. AI-assisted variants were edited by the student; independent annotation agreement is not documented in the available results. Training data were drawn separately from the original training split, excluding exact normalized validation questions and passages. The pilot sampled up to 100 distinct training contexts and generated additional forms using character transliteration and lexical substitution.
+\section{Method}
+BM25 provides a lexical baseline. E5-small and BGE-M3 use dense cosine similarity. BGE and GTE contextual rerankers and two Qwen LLM-based rerankers reorder the top 10 E5 candidates. Qwen3 was re-evaluated using the model-specific reranking interface. Qwen2.5 uses a custom yes/no relevance prompt.
+
+The proposed method fine-tunes multilingual E5-small with positive query--passage pairs and in-batch negative passages. For normalized embeddings $q_i$ and $d_j$, the objective is
+\begin{equation}
+L=-\frac{1}{N}\sum_i\log\frac{e^{20q_i^Td_{y_i}}}{\sum_j e^{20q_i^Td_j}}.
+\end{equation}
+Each distinct query variant shares its original positive passage. The pilot used AdamW, learning rate $2\times10^{-5}$, two epochs and eight passages per batch in Colab. Recall@1, Recall@5 and mean reciprocal rank (MRR) assess retrieval of the annotated passage. Cosine distance compares equivalent query representations.
+\section{Results and Discussion}
+\begin{table}[h]
+\centering\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lrrr}\toprule
+Model & Arabic & Franco & Mixed \\\midrule
+BM25 & 55.00 & 5.00 & 31.67\\
+E5-small & 75.00 & 15.00 & 70.00\\
+BGE-M3 & 83.33 & 16.67 & 78.33\\
+BGE reranker & 85.00 & 23.33 & 80.00\\
+GTE reranker & 80.00 & 21.67 & 68.33\\
+Qwen3 reranker$^*$ & 86.67 & 23.33 & 78.33\\
+Qwen2.5$^*$ & 56.67 & 10.00 & 53.33\\\bottomrule
+\end{tabular}
+\caption{Baseline Recall@1 (\%). $^*$Approximate values read from the final graph; exact CSV values were unavailable during report preparation.}
+\end{table}
+
+All seven baseline runs show lower Franco performance than Arabic performance (Table 1). The original E5 gap is 60 percentage points. After training, Franco Recall@1 increases from 15.00\% to 28.33\% (9 to 17 correct queries), narrowing the gap to 41.67 points.
+\begin{table}[h]
+\centering\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lrrr}\toprule
+Form & R@1 (\%) & R@5 (\%) & MRR\\\midrule
+Arabic & 75.00 $\to$ 70.00 & 98.33 $\to$ 98.33 & .867 $\to$ .823\\
+Franco & 15.00 $\to$ 28.33 & 30.00 $\to$ 51.67 & .233 $\to$ .386\\
+Mixed & 70.00 $\to$ 63.33 & 96.67 $\to$ 98.33 & .824 $\to$ .786\\\bottomrule
+\end{tabular}
+\caption{E5 before $\to$ after fine-tuning.}
+\end{table}
+
+Arabic and mixed Recall@1 decrease by 5.00 and 6.67 points, respectively. Mean cosine distances increase for Arabic--Franco (0.2352 to 0.5165), Arabic--mixed (0.0895 to 0.1813), and Franco--mixed (0.2289 to 0.5330). Thus, improved Franco retrieval does not imply closer cross-form embeddings. The method shows a trade-off rather than uniform improvement.
+\section{Limitations and Next Steps}
+This is a small pilot with rule-based synthetic forms and a duplicated question string. A single annotated passage may miss other relevant passages; rerankers cannot recover passages outside the candidate pool. Independent human review and agreement are not established by the available results. Future work will use more natural Franco variants, verify alternative gold passages, tune the training mixture on a separate development set and assess robustness across seeds. AI assistance (ChatGPT) was used for code generation and guidance, initial query variants, and drafting/editing the report. Results were obtained from the student's Colab runs.
+\begin{thebibliography}{9}\small
+\bibitem[Mozannar et~al.(2019)]{mozannar} Hussein Mozannar et al. 2019. \newblock Neural Arabic Question Answering. \newblock ArabicNLP. \url{https://aclanthology.org/W19-4612/}.
+\bibitem[Wang et~al.(2024)]{wang} Liang Wang et al. 2024. \newblock Multilingual E5 Text Embeddings: A Technical Report. \newblock arXiv:2402.05672.
+\bibitem[Chen et~al.(2024)]{chen} Jianlyu Chen et al. 2024. \newblock M3-Embedding: Multi-Linguality, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation. \newblock Findings of ACL.
+\bibitem[Zhang et~al.(2025)]{zhang} Yanzhao Zhang et al. 2025. \newblock Qwen3 Embedding: Advancing Text Embedding and Reranking Through Foundation Models. \newblock arXiv:2506.05176.
+\bibitem[Zeng et~al.(2026)]{zeng} Qingcheng Zeng et al. 2026. \newblock Code-Switching Information Retrieval: Benchmarks, Analysis, and the Limits of Current Retrievers. \newblock Findings of ACL.
+\end{thebibliography}
+\end{document}
